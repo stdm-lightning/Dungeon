@@ -3,12 +3,12 @@
 #include <iostream>
 #include <random>
 
-Hero::Hero() : Creature(1, 1, 100, '@'), gold(0) {
+Hero::Hero() : Creature(1, 1, 100, 15, '@', makeStandStillRule()), gold(0) {
     std::cout << "[RAII] Конструктор по умолчанию Hero() по адресу " << this << "\n";
 }
 
 Hero::Hero(int startX, int startY, int startHp)
-    : Creature(startX, startY, startHp, '@'), gold(0) {
+    : Creature(startX, startY, startHp, 15, '@', makeStandStillRule()), gold(0) {
     std::cout << "[RAII] Конструктор с параметрами Hero(" << x << ", " << y
               << ", HP=" << hp << ") по адресу " << this << "\n";
 }
@@ -17,7 +17,8 @@ Hero::~Hero() {
     std::cout << "[RAII] Деструктор ~Hero() по адресу " << this << "\n";
 }
 
-void Hero::make_move(const Map& /*map*/, int /*heroX*/, int /*heroY*/, std::vector<std::unique_ptr<Creature>>& /*allMonsters*/, Hero& /*hero*/) {}
+
+void Hero::make_move(const Map& /*map*/, int /*heroX*/, int /*heroY*/, std::vector<std::unique_ptr<Creature>>& /*allMonsters*/, Hero& /*hero*/, std::mt19937& /*rng*/) {}
 
 void inspectCurrentTile(const Hero& hero, const Map& map) {
     char cell = map.getCell(hero.getX(), hero.getY());
@@ -26,19 +27,19 @@ void inspectCurrentTile(const Hero& hero, const Map& map) {
     }
 }
 
-bool Hero::move(int dx, int dy, Map& map, std::vector<std::unique_ptr<Creature>>& monsters) {
+bool Hero::move(int dx, int dy, Map& map, std::vector<std::unique_ptr<Creature>>& monsters, std::mt19937& rng) {
+
     int targetX = this->x + dx;
     int targetY = this->y + dy;
 
     for (auto& m : monsters) {
         if (m && m->isAlive() && m->getX() == targetX && m->getY() == targetY) {
-            std::cout << "[БОЙ] Герой атаковал монстра (" << m->getSymbol() << ") и нанес 15 ед. урона!\n";
-            m->takeDamage(15);
+            std::cout << "[БОЙ] Герой атаковал монстра (" << m->getSymbol() << ") и нанёс "
+                      << attackDamage << " ед. урона!\n";
+            m->takeDamage(attackDamage);
 
-            static std::random_device rd;
-            static std::mt19937 gen(rd());
             std::uniform_int_distribution<> dist(1, 100);
-            int chance = dist(gen); // от 1 до 100
+            int chance = dist(rng);
 
             if (chance <= 25) {
                 std::cout << "[СТОЛКНОВЕНИЕ] Герой неудачно столкнулся с монстром при ударе и получил 8 ед. урона!\n";
@@ -72,6 +73,7 @@ bool Hero::move(int dx, int dy, Map& map, std::vector<std::unique_ptr<Creature>>
 
     return true;
 }
+
 
 void Hero::printStatus() const {
     double hpPercent = (static_cast<double>(this->hp) / maxHp) * 100.0;

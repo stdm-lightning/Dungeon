@@ -13,7 +13,6 @@ private:
     int height;
     char* cells;
 
-    // ИНВАРИАНТ КЛАССА Map: width > 0, height > 0, cells хранит валидный массив размером width * height, координаты в пределах сетки.
 
     void validateCoords(int x, int y) const;
 
@@ -23,7 +22,6 @@ public:
 
     Map(int w, int h);
     ~Map();
-
     Map(const Map&) = delete;
     Map& operator=(const Map&) = delete;
 

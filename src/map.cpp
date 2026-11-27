@@ -4,6 +4,8 @@
 #include <fstream>
 #include <stdexcept>
 
+// Конструктор Map: захватывает динамическую память в куче через new[].
+// Если размеры некорректны, выбрасывает исключение до выделения памяти, сохраняя инвариант класса.
 Map::Map(int w, int h) : width(w), height(h), cells(nullptr) {
     if (w <= 0 || h <= 0) {
         throw std::invalid_argument("Ошибка: недопустимые размеры карты.");
@@ -16,6 +18,7 @@ Map::Map(int w, int h) : width(w), height(h), cells(nullptr) {
               << ") по адресу " << this << "\n";
 }
 
+
 Map::~Map() {
     std::cout << "[RAII] Деструктор ~Map(" << width << "x" << height
               << ") по адресу " << this << "\n";
@@ -23,12 +26,14 @@ Map::~Map() {
     cells = nullptr;
 }
 
+
 Map::Map(Map&& other) noexcept
     : width(other.width), height(other.height), cells(other.cells) {
     other.width = 0;
     other.height = 0;
     other.cells = nullptr;
 }
+
 
 Map& Map::operator=(Map&& other) noexcept {
     if (this != &other) {
@@ -52,15 +57,16 @@ void Map::validateCoords(int x, int y) const {
     }
 }
 
+// Проверка границ карты (выполняется всегда ДО обращения к массиву cells, защита от выхода за пределы массива).
 bool Map::isInside(int x, int y) const {
     return x >= 0 && x < width && y >= 0 && y < height;
 }
 
 char Map::getCell(int x, int y) const {
     if (!isInside(x, y)) {
-        return '#';
+        return '#'; // За пределами карты считается непроходимой стеной
     }
-    return cells[y * width + x];
+    return cells[y * width + x]; // Построчная адресация двумерной карты в одномерном блоке
 }
 
 void Map::setCell(int x, int y, char c) {
@@ -79,6 +85,7 @@ bool Map::isWalkable(int x, int y) const {
 void Map::render(int heroX, int heroY, const std::vector<std::unique_ptr<Creature>>& monsters) const {
     MapRenderer::render(*this, heroX, heroY, monsters);
 }
+
 
 void Map::initDefaultRoom() {
     for (int y = 0; y < height; ++y) {
@@ -114,7 +121,7 @@ Map Map::loadFromFile(const std::string& filename) {
     }
 
     std::string dummy;
-    std::getline(file, dummy);
+    std::getline(file, dummy); // Считываем остаток первой строки после чисел w и h
 
     Map loadedMap(w, h);
     for (int y = 0; y < h; ++y) {
@@ -122,8 +129,12 @@ Map Map::loadFromFile(const std::string& filename) {
         if (!std::getline(file, line)) {
             throw std::runtime_error("неожиданный конец файла.");
         }
+        // Удаляем символ возврата каретки '\r', если файл сохранён в формате Windows (CRLF)
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
+        }
+        if (static_cast<int>(line.size()) < w) {
+            throw std::runtime_error("строка карты короче заявленной ширины.");
         }
 
         for (int x = 0; x < w; ++x) {
@@ -131,7 +142,7 @@ Map Map::loadFromFile(const std::string& filename) {
             if (c == '@') {
                 loadedMap.startHeroX = x;
                 loadedMap.startHeroY = y;
-                loadedMap.setCell(x, y, '.');
+                loadedMap.setCell(x, y, '.'); // Герой не хранится в массиве клеток, чтобы не затирать пол под ним
             } else {
                 loadedMap.setCell(x, y, c);
             }
@@ -141,9 +152,13 @@ Map Map::loadFromFile(const std::string& filename) {
     return loadedMap;
 }
 
+
 void MapRenderer::render(const Map& map, int heroX, int heroY, const std::vector<std::unique_ptr<Creature>>& monsters) {
     int h = map.getHeight();
     int w = map.getWidth();
+
+    std::vector<const Creature*> alive = filterAliveCreatures(monsters);
+    std::vector<char> symbols = mapCreaturesToSymbols(alive);
 
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
@@ -153,12 +168,9 @@ void MapRenderer::render(const Map& map, int heroX, int heroY, const std::vector
             }
 
             char symbolToPrint = map.getCell(x, y);
-            bool monsterFound = false;
-
-            for (const auto& m : monsters) {
-                if (m && m->getX() == x && m->getY() == y && m->isAlive()) {
-                    symbolToPrint = m->getSymbol();
-                    monsterFound = true;
+            for (std::size_t i = 0; i < alive.size(); ++i) {
+                if (alive[i]->getX() == x && alive[i]->getY() == y) {
+                    symbolToPrint = symbols[i];
                     break;
                 }
             }
